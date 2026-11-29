@@ -4,6 +4,10 @@ Idempotent. Usage: python -m scripts.bootstrap   (run from backend/)
 
 Passwords come from ``ADMIN_PASSWORD`` / ``STAFF_PASSWORD``.  Demo defaults are
 kept for local development only; production requires explicit strong values.
+
+PostgreSQL views, functions and triggers are installed only for local/non-production
+runs. Production uses the restricted application role and expects those objects to
+be installed by a controlled release step with sufficient privileges.
 """
 import logging
 import os
@@ -40,12 +44,23 @@ def _resolve_bootstrap_password(
     return raw or f"{role}12345"
 
 
+def _should_install_postgresql_objects() -> bool:
+    """Return True only for local/non-production bootstrap runs."""
+    return not settings.is_production
+
+
 def run():
     Base.metadata.create_all(engine)
-    # MySQL keeps its own SQL artifacts. PostgreSQL needs equivalent views,
-    # reconciliation function and ledger/updated_at triggers installed here so
-    # create_all() alone does not leave a partially configured database.
-    install_postgresql_objects(engine)
+    if _should_install_postgresql_objects():
+        # MySQL keeps its own SQL artifacts. Local PostgreSQL needs equivalent
+        # views, reconciliation function and ledger/updated_at triggers here so
+        # create_all() alone does not leave a partially configured database.
+        install_postgresql_objects(engine)
+    else:
+        logger.info(
+            "postgresql_object_installation_skipped",
+            extra={"event": "postgresql_object_installation_skipped"},
+        )
     with SessionLocal() as db:
         biz = db.scalar(select(models.Business))
         if not biz:
