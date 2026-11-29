@@ -557,9 +557,11 @@ local, explicitly test-shaped database:
 - `STOCKIQ_TEST_DB` must match the database name exactly.
 - Remote hosts require the explicit `STOCKIQ_TEST_DB_ALLOW_REMOTE` override.
 
-Never run the suite against the populated local `stockiq` database or a
-Supabase connection. `.github/workflows/db-compatibility.yml` runs the MySQL and
-PostgreSQL jobs against disposable service containers with throwaway credentials.
+Never run the suite against the populated local `stockiq` database, a production
+database, or any Supabase connection. This is a test-isolation rule: it does not
+mean Supabase cannot be a production provider. `.github/workflows/db-compatibility.yml`
+runs the MySQL and PostgreSQL jobs against disposable service containers with
+throwaway credentials.
 
 ### 6.4 Compatibility checks before a dual-engine change
 
@@ -583,8 +585,26 @@ on MySQL but `SELECT * FROM ...` on PostgreSQL.
 - Keep real credentials in environment variables or a secret manager, never in Git.
 - Production validation requires explicit, non-default credentials and verified
   TLS for both MySQL and PostgreSQL URLs.
-- Supabase is a cloud PostgreSQL deployment, not a local development database;
-  local-to-cloud data migration is a separate, explicitly approved operation.
-- Schema changes must be applied deliberately in each dialect; do not rely on
-  application startup to silently rewrite an existing production schema.
+- **Production vs. test:** production means a dedicated production service or
+  project, including a production Supabase project when configured according to
+  [`docs/deploy.md`](deploy.md). A Supabase test/sandbox/staging project, a local
+  database, or any connection used by automated tests is never production. Do not
+  mix credentials, data, or schema history between these roles.
+- Use a dedicated PostgreSQL login role for StockIQ, not `postgres`, `service_role`,
+  or Supabase admin/internal roles. The role needs DDL rights on the StockIQ schema
+  because bootstrap reinstalls views, functions, and triggers on every startup; it
+  must not be a superuser and must not own unrelated schemas.
+- Production PostgreSQL uses `sslmode=verify-full` and an explicit PEM `sslrootcert`.
+  `require`, `prefer`, and `disable` are rejected; `verify-ca` is not the StockIQ
+  production standard. Do not assume the Debian CA bundle validates a Supabase
+  endpoint: use the Supabase-provided CA when required and verify the runtime path
+  on Render. See [`docs/deploy.md`](deploy.md) for CA-bundle evidence and secret-file
+  handling.
+- For a persistent Render backend, use Supabase's direct connection when reachable;
+  use the shared session pooler (port `5432`) if the network is IPv4-only without
+  the IPv4 add-on. Avoid transaction mode (port `6543`) for this persistent
+  SQLAlchemy application.
+- The first deployment must target a new, empty production schema. `create_all()`
+  and the object installer are not migration tools; subsequent changes require
+  reviewed, versioned SQL applied as a separate release step.
 

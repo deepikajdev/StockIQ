@@ -227,7 +227,7 @@ export const Login: React.FC = () => {
 
       {/* Footer */}
       <footer className="w-full max-w-7xl mx-auto py-2 text-center text-caption text-on-surface-variant text-[12px]">
-        StockIQ Precision Commerce · Connected to localhost:8000
+        StockIQ Precision Commerce · Connected to configured backend
       </footer>
     </div>
   );

@@ -1,14 +1,11 @@
 // Shared Content Security Policy helpers for Vite dev, preview and static hosts.
 
-export const FALLBACK_API_URL = 'http://localhost:8000';
-
 export interface CspOptions {
-  apiUrl?: string;
+  apiUrl: string;
   isDev?: boolean;
 }
 
-function originOf(value: string | undefined): string | null {
-  if (!value) return null;
+function originOf(value: string): string {
   try {
     return new URL(value).origin;
   } catch {
@@ -20,8 +17,12 @@ function unique(values: Array<string | null>): string[] {
   return [...new Set(values.filter((value): value is string => Boolean(value)))];
 }
 
-export function buildContentSecurityPolicy({ apiUrl, isDev = false }: CspOptions = {}): string {
-  const apiOrigin = originOf(apiUrl || FALLBACK_API_URL);
+export function buildContentSecurityPolicy({ apiUrl, isDev = false }: CspOptions): string {
+  if (!apiUrl) {
+    throw new Error('apiUrl is required to build the Content-Security-Policy');
+  }
+
+  const apiOrigin = originOf(apiUrl);
   const connectSources = unique([
     "'self'",
     apiOrigin,
@@ -49,7 +50,7 @@ export function buildSecurityHeaders({
   apiUrl,
   isProduction,
 }: {
-  apiUrl?: string;
+  apiUrl: string;
   isProduction: boolean;
 }): Record<string, string> {
   return {

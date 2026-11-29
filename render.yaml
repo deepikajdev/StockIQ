@@ -6,7 +6,9 @@ services:
   - type: web
     name: stockiq-api
     runtime: docker
+    plan: free
     rootDir: backend
+    dockerfilePath: Dockerfile
     healthCheckPath: /health/ready
     envVars:
       - key: ENVIRONMENT
@@ -17,6 +19,7 @@ services:
         generateValue: true
       - key: JWT_EXPIRE_MINUTES
         sync: false
+      # Set after the Vercel frontend is deployed: exact frontend origin(s), comma-separated, no wildcard.
       - key: CORS_ORIGINS
         sync: false
       - key: ADMIN_PASSWORD

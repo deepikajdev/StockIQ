@@ -5,13 +5,13 @@ import { buildContentSecurityPolicy, buildSecurityHeaders } from '../utils/csp.t
 describe('Content Security Policy', () => {
   it('allows Vite HMR and inline bootstrap scripts in development', () => {
     const csp = buildContentSecurityPolicy({
-      apiUrl: 'http://localhost:8000',
+      apiUrl: 'https://api.example.com',
       isDev: true,
     });
 
     assert.match(csp, /script-src 'self' 'unsafe-inline'/);
     assert.match(csp, /connect-src[^;]*ws:\/\/localhost:\*/);
-    assert.match(csp, /connect-src[^;]*http:\/\/localhost:8000/);
+    assert.match(csp, /connect-src[^;]*https:\/\/api\.example\.com/);
     assert.match(csp, /frame-ancestors 'none'/);
   });
 
@@ -28,7 +28,10 @@ describe('Content Security Policy', () => {
   });
 
   it('adds HSTS only for production headers', () => {
-    const dev = buildSecurityHeaders({ isProduction: false });
+    const dev = buildSecurityHeaders({
+      apiUrl: 'https://api.example.com',
+      isProduction: false,
+    });
     const prod = buildSecurityHeaders({
       apiUrl: 'https://api.example.com',
       isProduction: true,
@@ -38,5 +41,12 @@ describe('Content Security Policy', () => {
     assert.match(prod['Strict-Transport-Security'], /max-age=31536000/);
     assert.equal(prod['X-Content-Type-Options'], 'nosniff');
     assert.equal(prod['X-Frame-Options'], 'DENY');
+  });
+
+  it('requires an explicit API URL instead of silently falling back', () => {
+    assert.throws(
+      () => buildContentSecurityPolicy({ apiUrl: '' }),
+      /apiUrl is required/,
+    );
   });
 });

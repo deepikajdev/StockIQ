@@ -197,7 +197,7 @@ export const Dashboard: React.FC = () => {
       {isError ? (
         <ErrorState
           title="Telemetry Connection Failed"
-          message="Could not reach the FastAPI backend at http://localhost:8000. Verify the backend server is running."
+          message="Could not reach the StockIQ backend configured for this build. Verify VITE_API_URL and that the API is reachable."
           onRetry={() => {
             setViewState('default');
             refetchAll();

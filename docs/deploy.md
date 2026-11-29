@@ -27,8 +27,27 @@ hardcoded fallback database, root or demo passwords.
 ## 2. Database and TLS
 
 Create a hosted MySQL 8 (Aiven, Railway, TiDB Serverless, PlanetScale) **or PostgreSQL 14+**
-database. Use a dedicated application user, not `root`/`postgres`, and grant only the application
-schema.
+database. Use a dedicated application login, not `root`, `postgres`, or Supabase
+admin/service roles, and grant access only to the StockIQ application schema. On
+PostgreSQL the role must be able to run the idempotent DDL that bootstrap repeats on
+every startup (`CREATE TABLE` checks, `CREATE OR REPLACE VIEW/FUNCTION`, and
+`DROP`/`CREATE TRIGGER`); do not grant superuser, `CREATEROLE`, `BYPASSRLS`, or rights
+to unrelated schemas.
+
+### Production, test, and local databases
+
+| Purpose | Allowed target | Rules |
+| --- | --- | --- |
+| Production | Dedicated production MySQL/PostgreSQL, including a dedicated production Supabase project | Full production env vars, dedicated role, verified TLS, backups, no test data. |
+| Test/staging | Disposable local/service-container databases or an explicitly non-production project | Separate credentials and data; never used by production `DATABASE_URL`; automated tests remain local-only. |
+| Local development | Local MySQL 8 or the dedicated local PostgreSQL test database | Development defaults are allowed only here. |
+
+Supabase is supported as a managed PostgreSQL production provider when it is a
+dedicated production project that follows the role, TLS, and connection rules below.
+The previous blanket warning against Supabase meant a managed **test** instance,
+not a correctly configured production project. Never point production at a
+Supabase test/sandbox/staging project, and never run the test suite against any
+Supabase connection.
 
 Production **requires certificate-verified TLS** for either backend. A URL without TLS options is
 rejected at startup. MySQL rejects `ssl_mode=DISABLED|PREFERRED|REQUIRED` and `ssl_disabled=true`;
@@ -48,17 +67,74 @@ into the container at the path used in the URL. A wrong path fails closed; do no
 work around it. TLS query options are translated into PyMySQL connection arguments and removed from
 the SQLAlchemy engine URL, so they are not logged with connection details.
 
-Accepted PostgreSQL forms (libpq):
+Required PostgreSQL form for this deployment (libpq):
 
 ```text
-postgresql+psycopg://app_user:PASSWORD@host:5432/stockiq?sslmode=verify-full&sslrootcert=/etc/ssl/certs/provider-ca.pem
-postgresql+psycopg://app_user:PASSWORD@host:5432/stockiq?sslmode=verify-ca&sslrootcert=/etc/ssl/certs/provider-ca.pem
+postgresql+psycopg://<role>:<password>@<host>:5432/<database>?sslmode=verify-full&sslrootcert=<ca-path>
 ```
 
-`sslrootcert` is mandatory in production. `sslmode=verify-full` additionally verifies the hostname.
-These options are translated into psycopg `ssl`/`sslmode` connection arguments and stripped from the
-logged URL. MySQL TLS handling stays in `app/tls.py`; PostgreSQL TLS handling is in
-`app/postgres_tls.py`. Never point production at a managed test instance such as Supabase.
+`sslmode=verify-full` verifies both the CA and the hostname; `sslrootcert` must identify
+a PEM-encoded CA bundle or the Supabase-provided CA file. The generic validation layer
+also accepts `verify-ca`, but the StockIQ production standard—especially for
+Supabase—is `verify-full`. `disable`, `allow`, `prefer`, and `require` are rejected.
+These options are translated into psycopg `ssl`/`sslmode` connection arguments and
+stripped from the logged URL. MySQL TLS handling stays in `app/tls.py`; PostgreSQL
+TLS handling is in `app/postgres_tls.py`.
+
+### CA bundle evidence and certificate policy
+
+`backend/Dockerfile` starts from `python:3.12-slim`. The official Python 3.12 slim
+Dockerfiles install Debian `ca-certificates`, and Debian documents the generated
+bundle at `/etc/ssl/certs/ca-certificates.crt`. That is static evidence the standard
+bundle exists in the runtime image. It is **not** evidence that a particular
+Supabase endpoint chains to a CA in that bundle. Supabase guidance requires
+downloading the server root certificate from **Dashboard → Database Settings → SSL
+Configuration** and pointing the client at it with `verify-full` and `sslrootcert`.
+No Supabase project certificate was inspected while preparing these documents, so
+do not assume certificate validity: prove the chain for the actual endpoint, or use
+the Supabase-provided CA.
+
+### Provide the CA to Render
+
+Recommended for Supabase: download the CA certificate as PEM and upload it to the
+Render service as a **Secret File** named `.env.supabase-ca.pem`. The leading
+`.env.` is deliberate: `backend/.dockerignore` already excludes `.env.*`, so
+Render's build-context copy of the secret file is not baked into the image by
+`COPY . .`. At runtime Render mounts it at
+`/etc/secrets/.env.supabase-ca.pem`; set
+`sslrootcert=/etc/secrets/.env.supabase-ca.pem`. Never commit the certificate or
+paste it into `render.yaml`.
+
+If you have evidence that the actual endpoint's certificate chain is publicly
+trusted by the Debian bundle, you may instead use
+`sslrootcert=/etc/ssl/certs/ca-certificates.crt`; no secret file is needed in that
+case.
+
+After deployment, verify runtime file access from the Render Shell (this does not
+connect to the database):
+
+```bash
+test -r /etc/secrets/.env.supabase-ca.pem
+openssl x509 -in /etc/secrets/.env.supabase-ca.pem -noout -subject -issuer -dates
+```
+
+For the system bundle, verify `test -r /etc/ssl/certs/ca-certificates.crt`. A missing
+or unreadable path must be fixed, never worked around by weakening TLS.
+
+### Supabase connection type
+
+Render Free runs a persistent backend. Supabase recommends the **Direct connection**
+for persistent backends. Copy the exact Direct connection string from the Supabase
+Dashboard **Connect** dialog; do not compose the host from the region, and
+percent-encode reserved characters in the password. Use the dedicated application
+role in place of the dashboard's default role where supported.
+
+If Render cannot reach the direct endpoint—for example, an IPv4-only network
+without the Supabase IPv4 add-on—use the shared pooler in **Session mode** (port
+`5432`). Session mode preserves session state and prepared statements. Do not use
+transaction mode (port `6543`) for this persistent SQLAlchemy backend. For a custom
+role through the shared pooler, Supabase's username format is
+`<role>.<PROJECT-REF>`; take the final username and host from the dashboard string.
 
 ## 3. Backend deployment
 
@@ -83,9 +159,14 @@ return a generic `500` and log only exception type metadata.
 
 ## 4. Database startup and migrations
 
-`Base.metadata.create_all(engine)` runs at startup and in bootstrap. It is safe for the **first
-deployment against an empty schema**: it only issues `CREATE TABLE IF NOT EXISTS`-style checks and
-never drops or rewrites existing tables.
+`Base.metadata.create_all(engine)` runs at startup and in bootstrap. It is safe only for the
+**first deployment against a new, empty production schema**: it creates missing tables and
+never drops or rewrites existing tables. The PostgreSQL object installer likewise only
+creates or replaces its known views, functions, and triggers.
+
+For the Supabase production project, create a dedicated empty database/schema for
+StockIQ and point the first deploy at it. Do not load unrelated Supabase data into
+that schema and treat application startup as a migration.
 
 It is **not** a migration system. It will not add columns, change types, create indexes on existing
 tables, or backfill data.
@@ -129,7 +210,12 @@ navigation remain in the initial bundle; heavy routes load through React.lazy/Su
 
 ## 6. Deployment checklist
 
-- [ ] Hosted MySQL or PostgreSQL created with a dedicated non-root user and verified TLS configured.
+- [ ] Dedicated production database/project created (a production Supabase project is allowed; no test/sandbox/staging target).
+- [ ] Dedicated PostgreSQL login role configured with least privilege and the required bootstrap DDL rights; `postgres`/admin/service roles are not used.
+- [ ] `DATABASE_URL` uses `sslmode=verify-full` and an explicit `sslrootcert`; no unverified TLS mode.
+- [ ] CA source chosen: system bundle only with chain evidence, or Supabase CA uploaded as a Render Secret File; runtime readability verified in Render Shell.
+- [ ] Persistent-backend connection type selected: direct, or shared session pooler when the direct endpoint is unreachable; transaction pooler is not used.
+- [ ] First deployment targets a new empty schema; bootstrap is not being used as a migration.
 - [ ] All required backend env vars set in the platform dashboard; no secrets in the repo.
 - [ ] `CORS_ORIGINS` exactly matches the frontend origin.
 - [ ] `/health/ready` returns `200` after deploy and `503` when the DB is stopped in staging.
