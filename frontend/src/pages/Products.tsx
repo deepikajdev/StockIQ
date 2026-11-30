@@ -13,6 +13,7 @@ import { Drawer } from '../components/common/Drawer';
 import { Modal } from '../components/common/Modal';
 import { useAuth } from '../hooks/useAuth';
 import { api, ApiError } from '../api/client';
+import { invalidateDashboardCache } from '../lib/dashboardCache';
 import { formatCurrency } from '../utils/format';
 import type { Page, Product, Category } from '../types';
 
@@ -137,7 +138,7 @@ export const Products: React.FC = () => {
       }
       setIsDrawerOpen(false);
       queryClient.invalidateQueries({ queryKey: ['products'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-products'] });
+      invalidateDashboardCache(queryClient);
       refetch();
     } catch (err: any) {
       if (err instanceof ApiError) {
@@ -157,6 +158,7 @@ export const Products: React.FC = () => {
       toast.success(`Product ${deactivateProduct.sku} archived.`);
       setDeactivateProduct(null);
       queryClient.invalidateQueries({ queryKey: ['products'] });
+      invalidateDashboardCache(queryClient);
       refetch();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to deactivate product.');

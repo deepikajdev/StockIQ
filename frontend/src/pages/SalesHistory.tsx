@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Eye } from 'lucide-react';
 import { PageHeader } from '../components/common/PageHeader';
 import { DataTable, Column } from '../components/common/DataTable';
@@ -7,6 +7,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { useAuth } from '../hooks/useAuth';
 import { api } from '../api/client';
+import { invalidateDashboardCache } from '../lib/dashboardCache';
 import { formatCurrency, formatDateTime } from '../utils/format';
 import type { Page, Sale } from '../types';
 
@@ -17,6 +18,7 @@ export const SalesHistory: React.FC = () => {
   const [cancelModalSale, setCancelModalSale] = useState<Sale | null>(null);
   const limit = 25;
 
+  const queryClient = useQueryClient();
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['sales', offset],
     queryFn: () => api.get<Page<Sale>>('/sales', { limit, offset }),
@@ -26,6 +28,7 @@ export const SalesHistory: React.FC = () => {
     if (!cancelModalSale) return;
     try {
       await api.post(`/sales/${cancelModalSale.id}/cancel`);
+      invalidateDashboardCache(queryClient);
       setCancelModalSale(null);
       refetch();
     } catch (err: any) {

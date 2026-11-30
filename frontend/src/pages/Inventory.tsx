@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -11,6 +11,7 @@ import { StatusBadge } from '../components/common/StatusBadge';
 import { Modal } from '../components/common/Modal';
 import { useAuth } from '../hooks/useAuth';
 import { api, ApiError } from '../api/client';
+import { invalidateDashboardCache } from '../lib/dashboardCache';
 import { formatCurrency } from '../utils/format';
 import type { Page, InventoryItem, AdjustReason } from '../types';
 
@@ -50,6 +51,7 @@ export const Inventory: React.FC = () => {
     },
   });
 
+  const queryClient = useQueryClient();
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['inventory', search, lowStockOnly, offset],
     queryFn: () =>
@@ -73,6 +75,7 @@ export const Inventory: React.FC = () => {
         note: formData.note || undefined,
       });
       toast.success('Stock adjustment committed to the ledger');
+      invalidateDashboardCache(queryClient);
       setAdjustModalOpen(false);
       reset({ reason: 'correction', note: '' });
       refetch();
