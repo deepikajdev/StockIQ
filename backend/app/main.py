@@ -20,6 +20,7 @@ from .routers import (
     products,
     purchases,
     sales,
+    search,
     suppliers,
 )
 
@@ -126,6 +127,7 @@ for r in (
     sales.router,
     inventory.router,
     intelligence.router,
+    search.router,
 ):
     app.include_router(r)
 
