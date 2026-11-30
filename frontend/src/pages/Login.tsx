@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Package, Lock, Mail, Eye, EyeOff, AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { resolveSafeRedirect } from '../utils/authPolicy';
 
 interface LoginLocationState {
-  from?: { pathname?: string };
+  from?: unknown;
   notice?: string;
 }
 
@@ -39,8 +40,8 @@ export const Login: React.FC = () => {
     setLoading(true);
     try {
       await login(normalizedEmail, password);
-      const intended = state?.from?.pathname;
-      navigate(intended && intended !== '/login' ? intended : '/dashboard', { replace: true });
+      const destination = resolveSafeRedirect(state?.from, '/dashboard');
+      navigate(destination, { replace: true });
     } catch (err: any) {
       setError(err?.message || 'Invalid email or password.');
     } finally {

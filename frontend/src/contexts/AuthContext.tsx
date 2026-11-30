@@ -8,6 +8,7 @@ import {
   AUTH_STORAGE_KEYS,
   clearAuthSession,
   readAuthSession,
+  shouldVerifySession,
 } from '../utils/authPolicy';
 
 interface AuthContextType {
@@ -33,17 +34,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(initialSession.user);
   const [token, setToken] = useState<string | null>(initialSession.token);
   const [isLoading, setIsLoading] = useState<boolean>(!!initialSession.token);
-  const restoredToken = useRef<string | null>(initialSession.token);
+  const skipVerificationToken = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!token) {
-      setIsLoading(false);
-      return;
-    }
-
-    // A token set by login() is already backed by a verified /auth/login response.
-    if (token !== restoredToken.current) {
-      restoredToken.current = token;
+    if (!shouldVerifySession(token, skipVerificationToken.current)) {
+      if (skipVerificationToken.current === token) {
+        skipVerificationToken.current = null;
+      }
       setIsLoading(false);
       return;
     }
@@ -60,7 +57,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!active) return;
         resetAuthQueryCache(queryClient, 'session_expired');
         clearAuthSession(sessionStorage);
-        restoredToken.current = null;
         setToken(null);
         setUser(null);
       })
@@ -77,7 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const handleUnauthorized = () => {
       resetAuthQueryCache(queryClient, 'session_expired');
       clearAuthSession(sessionStorage);
-      restoredToken.current = null;
+      skipVerificationToken.current = null;
       setToken(null);
       setUser(null);
       setIsLoading(false);
@@ -91,7 +87,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     resetAuthQueryCache(queryClient, 'login_succeeded');
     sessionStorage.setItem(AUTH_STORAGE_KEYS.token, res.access_token);
     sessionStorage.setItem(AUTH_STORAGE_KEYS.user, JSON.stringify(res.user));
-    restoredToken.current = res.access_token;
+    skipVerificationToken.current = res.access_token;
     setToken(res.access_token);
     setUser(res.user);
     setIsLoading(false);
@@ -100,7 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = () => {
     resetAuthQueryCache(queryClient, 'logout');
     clearAuthSession(sessionStorage);
-    restoredToken.current = null;
+    skipVerificationToken.current = null;
     setToken(null);
     setUser(null);
     window.location.assign('/login');
@@ -119,7 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // The backend invalidates the current token on password change.
     resetAuthQueryCache(queryClient, 'password_changed');
     clearAuthSession(sessionStorage);
-    restoredToken.current = null;
+    skipVerificationToken.current = null;
     setToken(null);
     setUser(null);
   };

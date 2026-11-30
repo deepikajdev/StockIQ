@@ -10,7 +10,9 @@ import {
   landingPathForRole,
   messageFromApiData,
   readAuthSession,
+  resolveSafeRedirect,
   shouldDispatchSessionExpiry,
+  shouldVerifySession,
   type StorageLike,
 } from '../utils/authPolicy.ts';
 
@@ -122,5 +124,82 @@ describe('authentication policy', () => {
     assert.equal(landingPathForRole('admin'), '/dashboard');
     assert.equal(landingPathForRole('staff'), '/dashboard');
     assert.equal(landingPathForRole(null), '/dashboard');
+  });
+
+  describe('resolveSafeRedirect', () => {
+    it('preserves full path with query parameters and hash', () => {
+      assert.equal(
+        resolveSafeRedirect('/inventory?search=widget&page=2#stock-table'),
+        '/inventory?search=widget&page=2#stock-table',
+      );
+      assert.equal(
+        resolveSafeRedirect({
+          pathname: '/products/42',
+          search: '?tab=suppliers',
+          hash: '#lead-time',
+        }),
+        '/products/42?tab=suppliers#lead-time',
+      );
+      assert.equal(
+        resolveSafeRedirect({ pathname: '/alerts' }),
+        '/alerts',
+      );
+    });
+
+    it('falls back to default for null, undefined, empty or whitespace', () => {
+      assert.equal(resolveSafeRedirect(null), '/dashboard');
+      assert.equal(resolveSafeRedirect(undefined), '/dashboard');
+      assert.equal(resolveSafeRedirect(''), '/dashboard');
+      assert.equal(resolveSafeRedirect('   '), '/dashboard');
+      assert.equal(resolveSafeRedirect({}), '/dashboard');
+    });
+
+    it('rejects external URLs, protocol-relative and scheme-based redirects', () => {
+      assert.equal(resolveSafeRedirect('https://evil.example.com/steal'), '/dashboard');
+      assert.equal(resolveSafeRedirect('http://evil.example.com'), '/dashboard');
+      assert.equal(resolveSafeRedirect('//evil.example.com/phish'), '/dashboard');
+      assert.equal(resolveSafeRedirect('javascript:alert(document.cookie)'), '/dashboard');
+      assert.equal(resolveSafeRedirect('data:text/html,<script>alert(1)</script>'), '/dashboard');
+      assert.equal(resolveSafeRedirect('products/12'), '/dashboard'); // does not start with /
+    });
+
+    it('rejects backslash open-redirect bypass attempts', () => {
+      assert.equal(resolveSafeRedirect('/\\evil.example.com'), '/dashboard');
+      assert.equal(resolveSafeRedirect('\\evil.example.com'), '/dashboard');
+      assert.equal(resolveSafeRedirect('/inventory\\evil'), '/dashboard');
+    });
+
+    it('prevents automatic redirect loops to login or change-password', () => {
+      assert.equal(resolveSafeRedirect('/login'), '/dashboard');
+      assert.equal(resolveSafeRedirect('/login?from=/inventory'), '/dashboard');
+      assert.equal(resolveSafeRedirect('/change-password'), '/dashboard');
+      assert.equal(resolveSafeRedirect('/change-password?updated=true'), '/dashboard');
+      assert.equal(resolveSafeRedirect({ pathname: '/change-password' }), '/dashboard');
+      assert.equal(resolveSafeRedirect({ pathname: '/login' }), '/dashboard');
+    });
+
+    it('respects a custom fallback if provided', () => {
+      assert.equal(resolveSafeRedirect('https://evil.com', '/pos'), '/pos');
+      assert.equal(resolveSafeRedirect('/login', '/reports'), '/reports');
+    });
+  });
+
+  describe('shouldVerifySession', () => {
+    it('returns false when no token exists', () => {
+      assert.equal(shouldVerifySession(null, null), false);
+      assert.equal(shouldVerifySession(null, 'some-token'), false);
+    });
+
+    it('skips verification when token matches fresh login token', () => {
+      assert.equal(shouldVerifySession('fresh-token', 'fresh-token'), false);
+    });
+
+    it('requires verification on page reload / session restoration from storage', () => {
+      assert.equal(shouldVerifySession('restored-token', null), true);
+    });
+
+    it('requires verification when token changes to a different unverified token', () => {
+      assert.equal(shouldVerifySession('new-token', 'old-token'), true);
+    });
   });
 });

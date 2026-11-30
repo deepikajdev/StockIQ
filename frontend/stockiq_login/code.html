@@ -185,7 +185,7 @@
 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-on-surface-variant">
 <span class="material-symbols-outlined text-[18px]">lock</span>
 </div>
-<input autocomplete="current-password" class="w-full h-10 pl-9 pr-10 rounded-lg bg-surface-container-lowest text-on-surface font-body-default text-body-default shadow-sm focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline" id="input-password" name="password" placeholder="••••••••••••" required="" type="password" value="admin12345"/>
+<input autocomplete="current-password" class="w-full h-10 pl-9 pr-10 rounded-lg bg-surface-container-lowest text-on-surface font-body-default text-body-default shadow-sm focus:outline-none focus:ring-2 focus:ring-primary focus:bg-surface transition-all placeholder:text-outline" id="input-password" name="password" placeholder="••••••••••••" required="" type="password"/>
 <button aria-label="Toggle password visibility" class="absolute inset-y-0 right-0 pr-3 flex items-center text-on-surface-variant hover:text-on-surface focus:outline-none transition-colors" id="btn-toggle-password" onclick="togglePasswordVisibility()" type="button">
 <span class="material-symbols-outlined text-[18px]" id="eye-icon">visibility</span>
 </button>
@@ -210,34 +210,6 @@
 </span>
 </button>
 </form>
-<!-- Demo Credentials Autofill Quick-Card -->
-<div class="rounded-xl p-space-md bg-surface-container-low shadow-sm space-y-space-sm">
-<div class="flex items-center justify-between">
-<div class="flex items-center gap-space-xs text-primary font-body-medium text-body-medium font-semibold">
-<span class="material-symbols-outlined text-[18px]">key</span>
-<span>Demo Credentials</span>
-</div>
-<span class="font-overline text-overline px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant uppercase">Click to Autofill</span>
-</div>
-<div class="grid grid-cols-2 gap-space-sm text-caption font-caption">
-<button class="text-left p-space-sm rounded-lg bg-surface-container-lowest hover:bg-surface-container transition-all flex flex-col gap-0.5 shadow-sm" onclick="fillDemo('admin')" type="button">
-<div class="flex items-center justify-between w-full">
-<span class="font-semibold text-on-surface">Store Admin</span>
-<span class="material-symbols-outlined text-[14px] text-primary">arrow_forward</span>
-</div>
-<span class="text-on-surface-variant truncate">admin@stockiq.example.com</span>
-<span class="text-outline text-[11px] font-mono">admin12345</span>
-</button>
-<button class="text-left p-space-sm rounded-lg bg-surface-container-lowest hover:bg-surface-container transition-all flex flex-col gap-0.5 shadow-sm" onclick="fillDemo('staff')" type="button">
-<div class="flex items-center justify-between w-full">
-<span class="font-semibold text-on-surface">Shop Staff</span>
-<span class="material-symbols-outlined text-[14px] text-secondary">arrow_forward</span>
-</div>
-<span class="text-on-surface-variant truncate">ravi@stockiq.example.com</span>
-<span class="text-outline text-[11px] font-mono">staff12345</span>
-</button>
-</div>
-</div>
 <!-- Security & Compliance Footer -->
 <div class="pt-space-xs text-center space-y-space-xs">
 <div class="flex items-center justify-center gap-space-md text-on-surface-variant font-caption text-caption flex-wrap">
@@ -277,24 +249,6 @@
         pwdInput.type = 'password';
         eyeIcon.textContent = 'visibility';
       }
-    }
-
-    function fillDemo(role) {
-      const emailInput = document.getElementById('input-email');
-      const pwdInput = document.getElementById('input-password');
-      const errorBanner = document.getElementById('error-banner');
-      
-      errorBanner.classList.add('hidden');
-
-      if (role === 'admin') {
-        emailInput.value = 'admin@stockiq.example.com';
-        pwdInput.value = 'admin12345';
-      } else if (role === 'staff') {
-        emailInput.value = 'ravi@stockiq.example.com';
-        pwdInput.value = 'staff12345';
-      }
-
-      setUiState('default');
     }
 
     function setUiState(state) {

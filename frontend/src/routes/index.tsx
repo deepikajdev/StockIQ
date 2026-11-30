@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import { AppLayout } from '../layouts/AppLayout';
 import { Login } from '../pages/Login';
 import { NotFound } from '../pages/NotFound';
+import { resolveSafeRedirect } from '../utils/authPolicy';
 
 // Heavy pages load on demand. Dashboard, ProductDetail and Reports pull in the
 // charting vendor chunk, so the login and application shell stay lightweight.
@@ -54,7 +55,14 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, adminOnly = f
   if (isLoading) return <AuthLoading />;
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    const isExcluded = location.pathname === '/login' || location.pathname === '/change-password';
+    return (
+      <Navigate
+        to="/login"
+        state={isExcluded ? undefined : { from: location }}
+        replace
+      />
+    );
   }
 
   if (adminOnly && !isAdmin) {
@@ -71,9 +79,9 @@ const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
   if (isLoading) return <AuthLoading />;
 
   if (isAuthenticated) {
-    const state = location.state as { from?: { pathname?: string } } | null;
-    const destination = state?.from?.pathname;
-    return <Navigate to={destination && destination !== '/login' ? destination : '/dashboard'} replace />;
+    const state = location.state as { from?: unknown } | null;
+    const destination = resolveSafeRedirect(state?.from, '/dashboard');
+    return <Navigate to={destination} replace />;
   }
 
   return <>{children}</>;

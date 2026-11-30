@@ -53,6 +53,7 @@ export const Staff: React.FC = () => {
   const { data: staff = [], isLoading, isError } = useQuery({
     queryKey: ['staff'],
     queryFn: () => api.get<StaffUser[]>('/admin/staff'),
+    enabled: canViewStaff(user?.role),
   });
 
   if (!canViewStaff(user?.role)) return <Navigate to="/dashboard" replace />;

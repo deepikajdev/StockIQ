@@ -118,3 +118,70 @@ export function shouldDispatchSessionExpiry(
 ): boolean {
   return status === 401 && !isLoginEndpoint(endpoint) && !isLoginPath(pathname);
 }
+
+export function shouldVerifySession(
+  token: string | null,
+  skipToken: string | null,
+): boolean {
+  if (!token) return false;
+  return token !== skipToken;
+}
+
+export function resolveSafeRedirect(
+  from: unknown,
+  fallback = '/dashboard',
+): string {
+  let target = '';
+
+  if (typeof from === 'string') {
+    target = from.trim();
+  } else if (from && typeof from === 'object') {
+    const loc = from as { pathname?: unknown; search?: unknown; hash?: unknown };
+    if (typeof loc.pathname === 'string') {
+      const pathname = loc.pathname.trim();
+      const search = typeof loc.search === 'string' ? loc.search.trim() : '';
+      const hash = typeof loc.hash === 'string' ? loc.hash.trim() : '';
+      target = `${pathname}${search}${hash}`;
+    }
+  }
+
+  if (!target) return fallback;
+
+  // Must begin with a single slash, and must not begin with // or /\ or \\
+  if (!target.startsWith('/') || target.startsWith('//') || target.startsWith('/\\')) {
+    return fallback;
+  }
+
+  // Must not contain any backslashes anywhere (open redirect vector)
+  if (target.includes('\\')) {
+    return fallback;
+  }
+
+  // Disallow CRLF or control characters
+  if (/[\r\n\t\0]/.test(target)) {
+    return fallback;
+  }
+
+  try {
+    const parsed = new URL(target, 'http://localhost');
+    // Ensure origin didn't change (e.g. protocol relative, scheme injection)
+    if (parsed.origin !== 'http://localhost') {
+      return fallback;
+    }
+
+    const pathname = parsed.pathname;
+    // Disallow redirecting back to /login or /change-password (or empty/root)
+    if (
+      pathname === '/login' ||
+      pathname === '/change-password' ||
+      pathname === '' ||
+      pathname === '/'
+    ) {
+      return fallback;
+    }
+
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return fallback;
+  }
+}

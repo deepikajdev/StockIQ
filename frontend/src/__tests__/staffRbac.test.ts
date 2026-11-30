@@ -23,6 +23,14 @@ describe('Staff Management RBAC policy', () => {
     assert.equal(canDeactivateStaff('staff'), false);
   });
 
+  it('ensures staff users cannot enable staff query execution', () => {
+    // Staff query hook uses enabled: canViewStaff(user?.role)
+    const staffUserRole = 'staff' as const;
+    const adminUserRole = 'admin' as const;
+    assert.equal(canViewStaff(staffUserRole), false);
+    assert.equal(canViewStaff(adminUserRole), true);
+  });
+
   it('lets both authenticated roles change their own password', () => {
     assert.equal(canChangeOwnPassword('admin'), true);
     assert.equal(canChangeOwnPassword('staff'), true);

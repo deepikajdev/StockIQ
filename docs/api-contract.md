@@ -74,15 +74,21 @@ The response contains:
 - `range` — the applied window, day count, timezone and generation timestamp.
 - `kpis` — active-product count, default-warehouse inventory valuation, completed
   sales revenue/count in the window, low/out-of-stock counts, and draft purchase
-  order count/value. When more than one default warehouse exists, the lowest
-  warehouse id is the single stock scope; when none exists, the endpoint returns
-  500 with `No default warehouse configured`.
+  order count/value for draft orders placed in the selected window. When more
+  than one default warehouse exists, the lowest warehouse id is the single stock
+  scope; when none exists, the endpoint returns 500 with
+  `No default warehouse configured`.
 - `sales_trend` / `purchase_trend` — daily points. Sales use `status=completed`;
   purchase orders exclude `cancelled` and are grouped by `order_date`, with
-  receipts grouped by `received_at`.
+  receipts grouped by `received_at`. Each point also includes
+  `draft_purchase_value` and `draft_purchase_count` for draft orders placed that
+  day.
 - `cash_flow` — **operating-flow indicator only**, derived from completed sales
-  and received/draft purchase orders. StockIQ has no cash, payment, expense or
-  bank ledger, so this is not bank cash movement; `source_note` states this.
+  and received/draft purchase orders. `net_operational_flow` is
+  `sales_revenue - received_purchase_value` for the selected window; draft PO
+  value is informational and is not subtracted. StockIQ has no cash, payment,
+  expense or bank ledger, so this is not bank cash movement; `source_note`
+  states this.
 - `inventory_by_category` / `inventory_by_status` — cost-value and SKU
   distribution for active products in the default warehouse.
 - `alerts` / `alert_counts` — a single pass over the shared intelligence risk
@@ -90,7 +96,11 @@ The response contains:
   and cancelled sales in the window. Alert counts use the intelligence
   definitions; KPI low/out-of-stock counts use the manual inventory thresholds.
   `alerts[].value` is `null` when a reorder cost cannot be calculated; the UI
-  shows it as unavailable rather than ₹0.00.
+  shows it as unavailable rather than ₹0.00. `alert_counts` includes `high`
+  for high-severity alerts. Alert dates are ISO dates and are formatted by the
+  UI. Invalid dashboard ranges return
+  `{"detail":{"code":"invalid_dashboard_range","message":"..."}}` with HTTP 422.
+  `range.generated_at` is a UTC ISO-8601 timestamp ending in `Z`.
 
 The dashboard UI does not query unscoped database views or derive totals from
 paginated lists.
