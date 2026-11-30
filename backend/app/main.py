@@ -12,7 +12,9 @@ from .config import settings
 from .db import Base, SessionLocal, engine
 from .logging_config import configure_logging
 from .routers import (
+    admin,
     auth,
+    dashboard,
     intelligence,
     inventory,
     products,
@@ -115,7 +117,9 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 for r in (
+    admin.router,
     auth.router,
+    dashboard.router,
     products.router,
     suppliers.router,
     purchases.router,

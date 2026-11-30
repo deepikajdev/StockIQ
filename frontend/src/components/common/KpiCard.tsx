@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { cn } from '../../utils/format';
+import { buildSparklinePoints } from '../../utils/sparkline';
 import { LucideIcon, TrendingUp, TrendingDown } from 'lucide-react';
 
 interface KpiCardProps {
@@ -27,7 +28,13 @@ export const KpiCard: React.FC<KpiCardProps> = ({
   iconBgColor = 'bg-primary/10',
   iconColor = 'text-primary',
   className,
+  sparklineData,
 }) => {
+  const sparkline = useMemo(
+    () => buildSparklinePoints(sparklineData ?? []),
+    [sparklineData],
+  );
+
   return (
     <div
       className={cn(
@@ -57,6 +64,25 @@ export const KpiCard: React.FC<KpiCardProps> = ({
           {value}
         </span>
       </div>
+
+      {sparkline && (
+        <svg
+          viewBox="0 0 80 24"
+          preserveAspectRatio="none"
+          className={cn('h-6 w-full mt-2 opacity-80', iconColor)}
+          aria-hidden="true"
+        >
+          <polyline
+            points={sparkline}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      )}
 
       {(subtitle || trend) && (
         <div className="flex items-center gap-1.5 text-caption font-caption text-on-surface-variant mt-1">

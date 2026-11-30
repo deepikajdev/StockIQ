@@ -16,6 +16,16 @@ export interface TokenOut {
   user: User;
 }
 
+export interface StaffUser {
+  id: number;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  business_id: number;
+  is_active: boolean;
+  created_at: string;
+}
+
 export interface Page<T> {
   items: T[];
   total: number;
@@ -362,4 +372,92 @@ export interface ForecastEvaluation {
     ae_naive: number;
     better_model: 'model' | 'naive' | 'tie';
   }>;
+}
+
+// ---- Dashboard summary (one aggregated, tenant-scoped read endpoint) ------
+
+export interface DashboardRange {
+  date_from: string;
+  date_to: string;
+  days: number;
+  timezone: string;
+  generated_at: string;
+}
+
+export interface DashboardKpis {
+  total_products: number;
+  total_inventory_value: string;
+  total_sales: string;
+  sales_count: number;
+  low_stock_products: number;
+  out_of_stock_products: number;
+  pending_purchase_orders: number;
+  pending_purchase_value: string;
+}
+
+export interface DashboardSeriesPoint {
+  date: string;
+  sales_revenue: string;
+  sales_count: number;
+  purchase_order_value: string;
+  purchase_order_count: number;
+  draft_purchase_value: string;
+  draft_purchase_count: number;
+  received_purchase_value: string;
+  received_purchase_count: number;
+}
+
+export interface DashboardCategorySlice {
+  category_id: number | null;
+  category_name: string;
+  product_count: number;
+  stock_quantity: number;
+  stock_value: string;
+}
+
+export interface DashboardStatusSlice {
+  status: 'out_of_stock' | 'low_stock' | 'healthy';
+  label: string;
+  product_count: number;
+  stock_value: string;
+}
+
+export type DashboardAlertType =
+  | 'stockout_risk'
+  | 'reorder'
+  | 'inventory_risk'
+  | 'pending_purchase'
+  | 'cancelled_sale';
+
+export type DashboardAlertSeverity = 'high' | 'medium' | 'low' | 'info';
+
+export interface DashboardAlert {
+  id: string;
+  type: DashboardAlertType;
+  severity: DashboardAlertSeverity;
+  title: string;
+  detail: string;
+  entity_id: number | null;
+  date: string | null;
+  value: string | null;
+}
+
+export interface DashboardCashFlow {
+  sales_revenue: string;
+  received_purchase_value: string;
+  pending_purchase_value: string;
+  net_operational_flow: string;
+  source_note: string;
+}
+
+export interface DashboardSummary {
+  range: DashboardRange;
+  kpis: DashboardKpis;
+  sales_trend: DashboardSeriesPoint[];
+  purchase_trend: DashboardSeriesPoint[];
+  cash_flow: DashboardCashFlow;
+  inventory_by_category: DashboardCategorySlice[];
+  inventory_by_status: DashboardStatusSlice[];
+  alerts: DashboardAlert[];
+  alert_counts: Record<string, number>;
 }
