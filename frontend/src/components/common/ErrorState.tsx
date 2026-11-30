@@ -31,7 +31,7 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
         <button
           onClick={onRetry}
           type="button"
-          className="h-8 px-3.5 rounded-lg bg-rose-600 text-white font-body-medium text-[12px] hover:bg-rose-700 transition-colors flex items-center gap-1.5 shadow-xs"
+          className="h-11 px-4 rounded-lg bg-rose-600 text-white font-body-medium text-[12px] hover:bg-rose-700 transition-colors flex items-center justify-center gap-1.5 shadow-xs"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           <span>Try again</span>

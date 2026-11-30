@@ -1,5 +1,5 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useEffect, useRef } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Package,
@@ -44,6 +44,39 @@ const iconByHref: Record<string, React.ComponentType<{ className?: string }>> = 
 
 export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
   const { user, logout } = useAuth();
+  const location = useLocation();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen) onClose();
+  }, [location.pathname, isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    closeButtonRef.current?.focus();
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -66,10 +99,12 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
             </span>
           </div>
           <button
+            ref={closeButtonRef}
             onClick={onClose}
-            className="p-1 rounded-md text-on-surface-variant hover:bg-surface-container"
+            aria-label="Close navigation menu"
+            className="h-11 w-11 shrink-0 rounded-lg text-on-surface-variant hover:bg-surface-container focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <X className="w-5 h-5" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -83,7 +118,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
                 onClick={onClose}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-colors',
+                    'flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition-colors',
                     isActive
                       ? 'bg-primary-container text-white'
                       : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
@@ -108,9 +143,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
           </div>
           <button
             onClick={logout}
-            className="p-1.5 rounded-md text-on-surface-variant hover:text-rose-600"
+            aria-label="Sign out"
+            className="h-11 w-11 shrink-0 rounded-lg text-on-surface-variant hover:text-rose-600"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="h-4 w-4" />
           </button>
         </div>
       </div>

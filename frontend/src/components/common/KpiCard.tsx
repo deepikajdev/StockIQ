@@ -19,7 +19,7 @@ interface KpiCardProps {
   sparklineData?: number[];
 }
 
-export const KpiCard: React.FC<KpiCardProps> = ({
+const KpiCardComponent: React.FC<KpiCardProps> = ({
   title,
   value,
   subtitle,
@@ -42,7 +42,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({
         className
       )}
     >
-      <div className="flex items-center justify-between gap-3 mb-2">
+      <div className="flex items-center justify-between gap-3 mb-2 min-w-0">
         <span className="font-overline text-overline uppercase tracking-wider text-on-surface-variant font-semibold">
           {title}
         </span>
@@ -59,8 +59,8 @@ export const KpiCard: React.FC<KpiCardProps> = ({
         )}
       </div>
 
-      <div className="flex items-baseline gap-2 mb-1">
-        <span className="font-hero-metric text-hero-metric text-on-surface tabular-nums tracking-tight">
+      <div className="flex items-baseline gap-2 mb-1 min-w-0">
+        <span className="min-w-0 break-words font-hero-metric text-hero-metric text-on-surface tabular-nums leading-snug tracking-tight">
           {value}
         </span>
       </div>
@@ -111,3 +111,5 @@ export const KpiCard: React.FC<KpiCardProps> = ({
     </div>
   );
 };
+
+export const KpiCard = React.memo(KpiCardComponent);

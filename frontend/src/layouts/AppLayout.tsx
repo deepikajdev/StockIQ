@@ -8,7 +8,7 @@ export const AppLayout: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-surface flex">
+    <div className="min-h-screen overflow-x-hidden bg-surface flex">
       {/* Desktop Sidebar */}
       <Sidebar />
 

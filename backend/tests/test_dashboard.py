@@ -424,3 +424,53 @@ def test_draft_purchase_trend_and_cancelled_sales_are_window_scoped(client, toda
     assert body["kpis"]["total_sales"] == "150.00"
     assert body["kpis"]["sales_count"] == 2
     assert all(point["sales_revenue"] != "70.00" for point in body["sales_trend"])
+
+
+def test_dashboard_alert_counts_include_high_severity_alerts(today):
+    intel = {
+        "items": [
+            {
+                "product_id": 1,
+                "name": "Critical item",
+                "risk": {
+                    "risk_category": "critical",
+                    "risk_score": 95,
+                    "reasons": ["Critical stock"],
+                    "recommended_action": "Replenish now",
+                },
+                "reorder_recommendation": {
+                    "needs_reorder": True,
+                    "estimated_order_cost": None,
+                    "explanation": ["Reorder now"],
+                },
+                "stockout_prediction": {"stockout_risk": "none"},
+            },
+            {
+                "product_id": 2,
+                "name": "Stockout item",
+                "risk": {
+                    "risk_category": "low_stock",
+                    "risk_score": 70,
+                    "reasons": ["Low stock"],
+                    "recommended_action": "Review",
+                },
+                "reorder_recommendation": {
+                    "needs_reorder": False,
+                    "estimated_order_cost": None,
+                    "explanation": [],
+                },
+                "stockout_prediction": {"stockout_risk": "high"},
+            },
+        ],
+        "counts": {
+            "critical": 1,
+            "needs_reorder": 1,
+            "dead_stock": 0,
+            "slow_moving": 0,
+            "excess": 0,
+        },
+    }
+    alerts, counts = dashboard_service._alerts(intel, [], 0, [], today)
+    assert counts["critical"] == 1
+    assert counts["high"] == 2
+    assert sum(1 for alert in alerts if alert["severity"] == "high") == 2

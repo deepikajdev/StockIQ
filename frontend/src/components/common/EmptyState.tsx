@@ -20,7 +20,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center p-12 text-center rounded-xl bg-surface-container-lowest border border-dashed border-outline-variant/60 my-4',
+        'flex flex-col items-center justify-center p-6 text-center rounded-xl bg-surface-container-lowest border border-dashed border-outline-variant/60 my-4 sm:p-12',
         className
       )}
     >
