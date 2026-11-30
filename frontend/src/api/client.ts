@@ -1,6 +1,16 @@
 // Centralized API Client using VITE_API_URL.
-// The bearer token stays in tab-scoped sessionStorage and is cleared on logout/401.
-// XSS is the main residual risk; the CSP is defined in src/utils/csp.ts.
+// The bearer token stays in tab-scoped sessionStorage and is cleared on logout or
+// an expired protected session. Login credential errors are never relabelled as
+// session expiry. XSS is the main residual risk; CSP is defined in src/utils/csp.ts.
+import {
+  AUTH_EXPIRED_EVENT,
+  authErrorMessage,
+  clearAuthSession,
+  isLoginEndpoint,
+  messageFromApiData,
+  shouldDispatchSessionExpiry,
+} from '../utils/authPolicy';
+import { errorDetailFromBody } from '../utils/apiErrors';
 
 const configuredApiUrl = import.meta.env.VITE_API_URL;
 
@@ -12,13 +22,17 @@ export const API_BASE_URL = configuredApiUrl.replace(/\/$/, '');
 
 export class ApiError extends Error {
   status: number;
+  /** Legacy-compatible `detail` payload; retained for existing consumers. */
   data: any;
+  /** Full parsed response body, when one was available. */
+  responseBody: any;
 
-  constructor(status: number, message: string, data?: any) {
+  constructor(status: number, message: string, data?: any, responseBody?: any) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
+    this.responseBody = responseBody ?? data;
   }
 }
 
@@ -42,18 +56,27 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       ...options,
       headers,
     });
-  } catch (err: any) {
-    throw new ApiError(0, 'Cannot connect to StockIQ server at ' + API_BASE_URL + '. Please ensure backend is running.');
+  } catch {
+    throw new ApiError(
+      0,
+      authErrorMessage(0, false, `Cannot connect to StockIQ server at ${API_BASE_URL}. Please ensure backend is running.`),
+    );
   }
 
-  // Handle 401 Unauthorized
+  const data = await response.json().catch(() => null);
+  const detail = messageFromApiData(data);
+  const errorData = errorDetailFromBody(data);
+
+  // A failed login is a credential error, not an expired session.
   if (response.status === 401) {
-    sessionStorage.removeItem('stockiq_token');
-    sessionStorage.removeItem('stockiq_user');
-    if (!window.location.pathname.includes('/login')) {
-      window.location.href = '/login';
+    const isLogin = isLoginEndpoint(endpoint);
+    if (!isLogin) {
+      clearAuthSession(sessionStorage);
+      if (shouldDispatchSessionExpiry(response.status, endpoint, window.location.pathname)) {
+        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+      }
     }
-    throw new ApiError(401, 'Session expired. Please log in again.');
+    throw new ApiError(401, authErrorMessage(401, isLogin, detail), errorData, data);
   }
 
   // Handle 204 No Content
@@ -61,14 +84,13 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     return {} as T;
   }
 
-  const data = await response.json().catch(() => null);
-
   if (!response.ok) {
-    const detailMsg =
-      typeof data?.detail === 'string'
-        ? data.detail
-        : data?.detail?.message || 'An unexpected error occurred';
-    throw new ApiError(response.status, detailMsg, data?.detail);
+    throw new ApiError(
+      response.status,
+      authErrorMessage(response.status, false, detail),
+      errorData,
+      data,
+    );
   }
 
   return data as T;

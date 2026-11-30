@@ -16,6 +16,7 @@ import { PageHeader } from '../components/common/PageHeader';
 import { QuantityStepper } from '../components/common/QuantityStepper';
 import { Modal } from '../components/common/Modal';
 import { api, ApiError } from '../api/client';
+import { insufficientStockDetail } from '../utils/apiErrors';
 import { formatCurrency, formatDateTime } from '../utils/format';
 import type { Page, Product, Sale, InsufficientStockDetail } from '../types';
 
@@ -111,7 +112,8 @@ export const NewSale: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     } catch (err: any) {
       if (err instanceof ApiError && err.status === 409) {
-        const detail = err.data as InsufficientStockDetail | undefined;
+        const detail =
+          insufficientStockDetail(err.data) ?? insufficientStockDetail(err.responseBody);
         setStockError({
           message: err.message || 'Insufficient stock for one or more items.',
           details: detail,
