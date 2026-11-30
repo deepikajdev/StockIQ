@@ -88,10 +88,17 @@ StockIQ enforces server-authoritative Role-Based Access Control (RBAC):
 | Receive Goods into Stock | ✅ | ✅ |
 | Add / Edit Suppliers | ✅ | ❌ |
 | View Reports & Analytics | ✅ | ✅ |
+| Manage Staff Accounts | ✅ | ❌ |
+| Change Own Password | ✅ | ✅ |
 
-### Default Credentials (Seed Data)
-- **Admin**: `admin@stockiq.example.com` / `admin12345`
-- **Staff**: `staff@stockiq.example.com` / `staff12345`
+### Credentials
+No demo credentials are shown in the login UI. Bootstrap credentials come from
+the backend `ADMIN_PASSWORD` / `STAFF_PASSWORD` settings; administrators create
+staff accounts from Staff Management, and every signed-in user can change their
+own password from the Change Password page. Password recovery is intentionally
+not exposed yet: it requires verified email delivery, which StockIQ does not
+have. Adding an unauthenticated "forgot password" form without verified email
+ownership would weaken account security.
 
 ---
 

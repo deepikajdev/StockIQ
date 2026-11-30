@@ -22,11 +22,12 @@ pytest                          # needs the DB from .env; run against a scratch 
 ```
 `DATABASE_URL` accepts `mysql+pymysql://…` (the development default) or
 `postgresql+psycopg://…`. For a fresh PostgreSQL database, load the equivalent
-DDL/views/function/triggers with `psql "$DATABASE_URL" -f db/postgresql/install.sql`;
-`python -m scripts.bootstrap` also installs them idempotently. See
+DDL/views/function/triggers with `psql "$DATABASE_URL" -f db/postgresql/install.sql`.
+Local development bootstrap also installs those objects idempotently, but production
+bootstrap skips them so the application role needs no elevated privileges. See
 [`db/postgresql/README.md`](db/postgresql/README.md) and [`docs/database.md`](docs/database.md).
 
-Demo logins (change via ADMIN_PASSWORD / STAFF_PASSWORD): `admin@stockiq.example.com / admin12345`, `staff@stockiq.example.com / staff12345`.
+Bootstrap accounts are created only when missing, using `ADMIN_PASSWORD` and `STAFF_PASSWORD` in production. The login UI never displays demo credentials; administrators provision staff accounts from Staff Management, and signed-in users change their own passwords from Change Password. Password recovery is future work: no forgot-password flow is exposed because verified email delivery is not implemented, and an unverified reset flow would weaken account security.
 
 ### PostgreSQL integration tests
 The real PostgreSQL tests never connect unless the target is the dedicated local

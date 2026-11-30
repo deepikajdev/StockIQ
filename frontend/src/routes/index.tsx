@@ -31,21 +31,49 @@ const Reports = lazy(() => import('../pages/Reports').then((m) => ({ default: m.
 const RoleVariants = lazy(() =>
   import('../pages/RoleVariants').then((m) => ({ default: m.RoleVariants }))
 );
+const Staff = lazy(() => import('../pages/Staff').then((m) => ({ default: m.Staff })));
+const ChangePassword = lazy(() =>
+  import('../pages/ChangePassword').then((m) => ({ default: m.ChangePassword }))
+);
 
-const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+const AuthLoading: React.FC = () => (
+  <div className="min-h-screen bg-surface flex items-center justify-center" role="status" aria-live="polite">
+    <div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin" />
+  </div>
+);
+
+interface ProtectedRouteProps {
+  children: React.ReactNode;
+  adminOnly?: boolean;
+}
+
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, adminOnly = false }) => {
+  const { isAuthenticated, isAdmin, isLoading } = useAuth();
   const location = useLocation();
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
-        <div className="w-8 h-8 border-3 border-primary/30 border-t-primary rounded-full animate-spin" />
-      </div>
-    );
-  }
+  if (isLoading) return <AuthLoading />;
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (adminOnly && !isAdmin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
+  return <>{children}</>;
+};
+
+const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) return <AuthLoading />;
+
+  if (isAuthenticated) {
+    const state = location.state as { from?: { pathname?: string } } | null;
+    const destination = state?.from?.pathname;
+    return <Navigate to={destination && destination !== '/login' ? destination : '/dashboard'} replace />;
   }
 
   return <>{children}</>;
@@ -55,7 +83,14 @@ export const AppRoutes: React.FC = () => {
   return (
     <Routes>
       {/* Public Login Route */}
-      <Route path="/login" element={<Login />} />
+      <Route
+        path="/login"
+        element={
+          <PublicOnlyRoute>
+            <Login />
+          </PublicOnlyRoute>
+        }
+      />
 
       {/* Authenticated Application Shell */}
       <Route
@@ -80,6 +115,22 @@ export const AppRoutes: React.FC = () => {
         <Route path="movements" element={<MovementHistory />} />
         <Route path="reports" element={<Reports />} />
         <Route path="role-variants" element={<RoleVariants />} />
+        <Route
+          path="staff"
+          element={
+            <ProtectedRoute adminOnly>
+              <Staff />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="change-password"
+          element={
+            <ProtectedRoute>
+              <ChangePassword />
+            </ProtectedRoute>
+          }
+        />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

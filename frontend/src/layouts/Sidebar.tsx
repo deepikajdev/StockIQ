@@ -12,33 +12,30 @@ import {
   History,
   BarChart3,
   ShieldAlert,
+  Shield,
+  KeyRound,
   LogOut,
   Store,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { cn } from '../utils/format';
+import { visibleNavItems } from '../utils/navConfig';
 
-interface NavItem {
-  name: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  badge?: string;
-  adminOnly?: boolean;
-}
-
-const navItems: NavItem[] = [
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Products', href: '/products', icon: Package },
-  { name: 'Inventory', href: '/inventory', icon: Layers },
-  { name: 'New Sale (POS)', href: '/pos', icon: ShoppingCart },
-  { name: 'Sales History', href: '/sales', icon: Receipt },
-  { name: 'Purchases', href: '/purchases', icon: Truck },
-  { name: 'Suppliers', href: '/suppliers', icon: Users },
-  { name: 'Alerts & Reorder', href: '/alerts', icon: AlertTriangle, badge: 'Low' },
-  { name: 'Movement History', href: '/movements', icon: History },
-  { name: 'Reports', href: '/reports', icon: BarChart3 },
-  { name: 'Role Variants', href: '/role-variants', icon: ShieldAlert },
-];
+const iconByHref: Record<string, React.ComponentType<{ className?: string }>> = {
+  '/dashboard': LayoutDashboard,
+  '/products': Package,
+  '/inventory': Layers,
+  '/pos': ShoppingCart,
+  '/sales': Receipt,
+  '/purchases': Truck,
+  '/suppliers': Users,
+  '/alerts': AlertTriangle,
+  '/movements': History,
+  '/reports': BarChart3,
+  '/role-variants': ShieldAlert,
+  '/staff': Shield,
+  '/change-password': KeyRound,
+};
 
 export const Sidebar: React.FC = () => {
   const { user, logout } = useAuth();
@@ -76,8 +73,9 @@ export const Sidebar: React.FC = () => {
 
         {/* Navigation Items */}
         <nav className="flex-1 overflow-y-auto px-2 space-y-0.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
+          {visibleNavItems(user?.role).map((item) => {
+            const Icon = iconByHref[item.href] ?? Package;
+            const badge = item.href === '/alerts' ? 'Low' : undefined;
             return (
               <NavLink
                 key={item.name}
@@ -105,7 +103,7 @@ export const Sidebar: React.FC = () => {
                       <span className="truncate">{item.name}</span>
                     </div>
 
-                    {item.badge && (
+                    {badge && (
                       <span
                         className={cn(
                           'px-1.5 py-0.5 rounded-full text-[10px] font-semibold tracking-wider uppercase',
@@ -114,7 +112,7 @@ export const Sidebar: React.FC = () => {
                             : 'bg-amber-100 text-amber-800'
                         )}
                       >
-                        {item.badge}
+                        {badge}
                       </span>
                     )}
                   </>

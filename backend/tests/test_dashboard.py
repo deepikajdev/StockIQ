@@ -396,3 +396,31 @@ def test_cross_business_category_supplier_and_activity_are_ignored(client, seede
     assert 4 not in items
     assert items[1]["category_name"] is None
     assert items[1]["reorder_recommendation"]["supplier"]["supplier_id"] == 1
+
+
+def test_dashboard_range_validation_is_structured_and_generated_at_is_utc(client, today):
+    response = client.get("/dashboard/summary", params={"date_from": today.isoformat()})
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["code"] == "invalid_dashboard_range"
+    assert "provided together" in detail["message"]
+
+    valid = _get(client, today, today)
+    assert valid.status_code == 200
+    assert valid.json()["range"]["generated_at"].endswith("Z") or valid.json()["range"]["generated_at"].endswith("+00:00")
+
+
+def test_draft_purchase_trend_and_cancelled_sales_are_window_scoped(client, today):
+    response = _get(client, today - timedelta(days=6), today)
+    assert response.status_code == 200
+    body = response.json()
+
+    draft_points = [point for point in body["purchase_trend"] if point["draft_purchase_count"] > 0]
+    assert draft_points
+    assert sum(point["draft_purchase_value"] and 1 for point in draft_points) >= 1
+    assert any(point["date"] == today.isoformat() and point["draft_purchase_value"] == "200.00" for point in body["purchase_trend"])
+
+    # The cancelled sale in the fixture is inside this window but does not count.
+    assert body["kpis"]["total_sales"] == "150.00"
+    assert body["kpis"]["sales_count"] == 2
+    assert all(point["sales_revenue"] != "70.00" for point in body["sales_trend"])

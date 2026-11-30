@@ -25,6 +25,7 @@ Send `Authorization: Bearer <token>` on everything else. Roles: `admin`, `staff`
 |---|---|---|
 | POST | /auth/login | Login |
 | GET | /auth/me | Me |
+| GET | /dashboard/summary | Aggregated dashboard KPIs, trends, distributions and alerts (`date_from`, `date_to`) |
 | GET | /categories | List Categories |
 | POST | /categories | Create Category |
 | GET | /products | List Products |
@@ -59,6 +60,40 @@ Send `Authorization: Bearer <token>` on everything else. Roles: `admin`, `staff`
 | GET | /intelligence/products/{product_id}/forecast | Actual daily sales + baseline projection (`history_days`, `forecast_days`) |
 | GET | /intelligence/evaluation | Time-based holdout MAE/WAPE vs a naive baseline |
 | GET | /health | Health |
+
+### Dashboard endpoint
+
+`GET /dashboard/summary?date_from=YYYY-MM-DD&date_to=YYYY-MM-DD` is authenticated,
+read-only and available to both roles. Every value is scoped to the signed-in
+business. Dates are inclusive UTC calendar days; omit both parameters for the
+last 30 days, or pass both together for a custom window (maximum 366 days).
+Passing only one bound, an inverted range, or an oversized range returns 422.
+
+The response contains:
+
+- `range` — the applied window, day count, timezone and generation timestamp.
+- `kpis` — active-product count, default-warehouse inventory valuation, completed
+  sales revenue/count in the window, low/out-of-stock counts, and draft purchase
+  order count/value. When more than one default warehouse exists, the lowest
+  warehouse id is the single stock scope; when none exists, the endpoint returns
+  500 with `No default warehouse configured`.
+- `sales_trend` / `purchase_trend` — daily points. Sales use `status=completed`;
+  purchase orders exclude `cancelled` and are grouped by `order_date`, with
+  receipts grouped by `received_at`.
+- `cash_flow` — **operating-flow indicator only**, derived from completed sales
+  and received/draft purchase orders. StockIQ has no cash, payment, expense or
+  bank ledger, so this is not bank cash movement; `source_note` states this.
+- `inventory_by_category` / `inventory_by_status` — cost-value and SKU
+  distribution for active products in the default warehouse.
+- `alerts` / `alert_counts` — a single pass over the shared intelligence risk
+  and reorder rules (`/intelligence/summary` logic), plus draft purchase orders
+  and cancelled sales in the window. Alert counts use the intelligence
+  definitions; KPI low/out-of-stock counts use the manual inventory thresholds.
+  `alerts[].value` is `null` when a reorder cost cannot be calculated; the UI
+  shows it as unavailable rather than ₹0.00.
+
+The dashboard UI does not query unscoped database views or derive totals from
+paginated lists.
 
 ### Intelligence endpoints (Phase 3)
 

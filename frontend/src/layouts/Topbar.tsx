@@ -1,5 +1,6 @@
 import React from 'react';
-import { Search, Bell, Sun, Shield, Menu } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Search, Bell, Sun, Shield, KeyRound, Menu } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
 interface TopbarProps {
@@ -8,9 +9,10 @@ interface TopbarProps {
 
 export const Topbar: React.FC<TopbarProps> = ({ onToggleMobileNav }) => {
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   return (
-    <header className="h-16 fixed top-0 right-0 left-0 lg:left-[248px] bg-surface-container-lowest border-b border-outline-variant/30 z-30 px-4 md:px-6 flex items-center justify-between shadow-[0_1px_4px_rgba(0,0,0,0.02)]">
+    <header className="sticky top-0 z-30 h-16 bg-surface-container-lowest border-b border-outline-variant/30 px-4 md:px-6 flex items-center justify-between shadow-[0_1px_4px_rgba(0,0,0,0.02)]">
       {/* Mobile Hamburger Button */}
       <div className="flex items-center gap-3">
         <button
@@ -50,6 +52,15 @@ export const Topbar: React.FC<TopbarProps> = ({ onToggleMobileNav }) => {
         </button>
 
         <div className="h-5 w-px bg-outline-variant/40 mx-1" />
+
+        <button
+          title="Change password"
+          aria-label="Change password"
+          onClick={() => navigate('/change-password')}
+          className="p-2 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors"
+        >
+          <KeyRound className="w-4 h-4" />
+        </button>
 
         {/* User Role Badge */}
         <div className="flex items-center gap-2 pl-1">

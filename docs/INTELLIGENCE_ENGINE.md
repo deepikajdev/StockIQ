@@ -16,13 +16,15 @@ confirm them in the existing Purchases workflow.
 | Input | Source | Notes |
 |---|---|---|
 | Units sold | `sale_items.quantity` joined to `sales` | Only `sales.status = 'completed'`; cancelled sales are excluded. Grouped by product and calendar day in **one** SQL query. |
-| On-hand stock | `inventory.quantity` | Restricted to the business's **default warehouse**, matching `GET /inventory` and all stock mutations. No ledger writes. |
+| On-hand stock | `inventory.quantity` | Restricted to the business's **default warehouse**, resolved deterministically as the lowest warehouse id and shared with the dashboard. No ledger writes. |
 | Product parameters | `products.reorder_point`, `products.safety_stock`, `products.is_active`, `products.cost_price` | The manual reorder point is preserved as a floor. |
 | Supplier parameters | `product_suppliers` + `suppliers` | Preferred active supplier first, then the cheapest active alternative. `lead_time_days`, `min_order_qty` and `unit_cost` are read, never guessed silently. |
 | "Enough history" check | Completed sales **and** `stock_movements.created_at` | A product is considered to have enough history when it has any completed sale or stock movement at least `MIN_HISTORY_DAYS` before today. Activity dates never add units to a forecast. |
 | Category fallback | All products in the same `categories.id` | Used only for products with some demand but fewer than `MIN_HISTORY_DAYS` of activity. |
 
-Cross-tenant isolation is enforced on every query with `business_id`.
+Cross-tenant isolation is enforced on every query with `business_id`; joins to
+categories, suppliers, sale items and stock movements also validate that the
+related product belongs to the same business.
 
 ---
 

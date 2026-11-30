@@ -540,7 +540,7 @@ driver.
 | --- | --- | --- |
 | Tables | `db/schema.sql` | `Base.metadata.create_all()` via `python -m scripts.bootstrap`, or `db/postgresql/schema.sql` |
 | Views / function / triggers | `db/views.sql`, `db/routines.sql`, `db/triggers.sql` | Centralized in `backend/app/postgresql_objects.py`; also available as `db/postgresql/*.sql` |
-| Idempotent bootstrap | `python -m scripts.bootstrap` | Same command; installer skips non-PostgreSQL engines |
+| Idempotent bootstrap | `python -m scripts.bootstrap` | Same command; installs PostgreSQL objects only outside production and skips non-PostgreSQL engines |
 | Full SQL artifact load | `mysql stockiq < db/schema.sql` (then the other files) | `psql "$DATABASE_URL" -f db/postgresql/install.sql` |
 
 The canonical PostgreSQL object list lives in `app/postgresql_objects.py` and
@@ -591,9 +591,10 @@ on MySQL but `SELECT * FROM ...` on PostgreSQL.
   database, or any connection used by automated tests is never production. Do not
   mix credentials, data, or schema history between these roles.
 - Use a dedicated PostgreSQL login role for StockIQ, not `postgres`, `service_role`,
-  or Supabase admin/internal roles. The role needs DDL rights on the StockIQ schema
-  because bootstrap reinstalls views, functions, and triggers on every startup; it
-  must not be a superuser and must not own unrelated schemas.
+  or Supabase admin/internal roles. The role needs table DDL rights on the StockIQ
+  schema; production bootstrap intentionally skips views, functions, and triggers,
+  which must be installed by a separate controlled release step with sufficient
+  privileges. The role must not be a superuser and must not own unrelated schemas.
 - Production PostgreSQL uses `sslmode=verify-full` and an explicit PEM `sslrootcert`.
   `require`, `prefer`, and `disable` are rejected; `verify-ca` is not the StockIQ
   production standard. Do not assume the Debian CA bundle validates a Supabase

@@ -11,29 +11,36 @@ import {
   AlertTriangle,
   History,
   BarChart3,
+  ShieldAlert,
+  Shield,
+  KeyRound,
   X,
   LogOut,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { cn } from '../utils/format';
+import { visibleNavItems } from '../utils/navConfig';
 
 interface MobileNavProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-const mobileItems = [
-  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { name: 'Products', href: '/products', icon: Package },
-  { name: 'Inventory', href: '/inventory', icon: Layers },
-  { name: 'New Sale (POS)', href: '/pos', icon: ShoppingCart },
-  { name: 'Sales History', href: '/sales', icon: Receipt },
-  { name: 'Purchases', href: '/purchases', icon: Truck },
-  { name: 'Suppliers', href: '/suppliers', icon: Users },
-  { name: 'Alerts & Reorders', href: '/alerts', icon: AlertTriangle },
-  { name: 'Movement History', href: '/movements', icon: History },
-  { name: 'Reports', href: '/reports', icon: BarChart3 },
-];
+const iconByHref: Record<string, React.ComponentType<{ className?: string }>> = {
+  '/dashboard': LayoutDashboard,
+  '/products': Package,
+  '/inventory': Layers,
+  '/pos': ShoppingCart,
+  '/sales': Receipt,
+  '/purchases': Truck,
+  '/suppliers': Users,
+  '/alerts': AlertTriangle,
+  '/movements': History,
+  '/reports': BarChart3,
+  '/role-variants': ShieldAlert,
+  '/staff': Shield,
+  '/change-password': KeyRound,
+};
 
 export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
   const { user, logout } = useAuth();
@@ -67,8 +74,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({ isOpen, onClose }) => {
         </div>
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-          {mobileItems.map((item) => {
-            const Icon = item.icon;
+          {visibleNavItems(user?.role).map((item) => {
+            const Icon = iconByHref[item.href] ?? Package;
             return (
               <NavLink
                 key={item.name}
