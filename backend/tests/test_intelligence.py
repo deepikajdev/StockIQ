@@ -12,6 +12,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -478,3 +479,92 @@ def test_stock_is_scoped_to_default_warehouse(client, db_session):
 
     body = client.get("/intelligence/products/1").json()
     assert body["current_stock"] == 5
+
+
+def test_unknown_supplier_cost_keeps_estimate_null():
+    supplier = {
+        "supplier_id": 1,
+        "supplier_name": "Cost Unset",
+        "lead_time_days": 7,
+        "min_order_qty": 1,
+        "unit_cost": None,
+    }
+    result = service.compute_reorder_recommendation(
+        daily_demand=1.0,
+        current_stock=0,
+        configured_reorder_point=5,
+        safety_stock=1,
+        lead_time_days=7,
+        min_order_qty=1,
+        supplier=supplier,
+    )
+    assert result["needs_reorder"] is True
+    assert result["unit_cost"] is None
+    assert result["estimated_order_cost"] is None
+
+
+def test_additional_default_warehouse_is_not_summed_into_stock(db_session):
+    with db_session() as db:
+        db.add(Warehouse(id=3, business_id=1, name="Second Default", is_default=True))
+        db.flush()
+        db.add(Inventory(id=100, product_id=1, warehouse_id=3, quantity=10_000))
+        db.commit()
+
+    with db_session() as db:
+        stock = service._load_stock(db, 1)
+    assert stock == {1: 5, 2: 40, 3: 500, 4: 10}
+
+
+def test_missing_default_warehouse_reports_configuration_error(client, db_session):
+    with db_session() as db:
+        db.get(Warehouse, 1).is_default = False
+        db.commit()
+
+    response = client.get("/intelligence/summary")
+    assert response.status_code == 500
+    assert "No default warehouse configured" in response.text
+
+    with db_session() as db:
+        with pytest.raises(HTTPException):
+            service._load_stock(db, 1)
+
+
+def test_ignores_cross_tenant_category_supplier_and_activity(db_session):
+    with db_session() as db:
+        db.add(Category(id=3, business_id=2, name="Other Category"))
+        db.add(Supplier(id=2, business_id=2, name="Other Supplier", is_active=True))
+        db.flush()
+        db.get(Product, 1).category_id = 3
+        db.add(
+            ProductSupplier(
+                id=2,
+                product_id=1,
+                supplier_id=2,
+                unit_cost=Decimal("0.01"),
+                lead_time_days=1,
+                min_order_qty=1,
+                is_preferred=True,
+            )
+        )
+        db.add(
+            SaleItem(
+                id=1_000,
+                sale_id=1,
+                product_id=5,
+                quantity=999,
+                unit_price=Decimal("1.00"),
+                unit_cost=Decimal("1.00"),
+            )
+        )
+        db.commit()
+
+        products = service._load_products(db, 1)
+        product_one = next(item for item in products if item["id"] == 1)
+        assert product_one["category_name"] is None
+
+        suppliers = service._load_suppliers(db, 1)
+        assert suppliers[1]["supplier_id"] == 1
+        assert Decimal(suppliers[1]["unit_cost"]) == Decimal("5.50")
+
+        first_activity = service._load_first_activity(db, 1)
+        assert 5 not in first_activity
