@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import admin_only, current_user
-from ..models import Product, ProductSupplier, Supplier, User
+from ..models import Product, ProductSupplier, Purchase, Supplier, User
 from ..schemas import Page, SupplierIn, SupplierOut, SupplierUpdate
 from ..services.audit import audit
 
@@ -75,3 +75,37 @@ def supplier_products(supplier_id: int, db: Session = Depends(get_db), user: Use
     return [{"product_id": p.id, "sku": p.sku, "name": p.name, "unit_cost": ps.unit_cost,
              "lead_time_days": ps.lead_time_days, "min_order_qty": ps.min_order_qty,
              "is_preferred": ps.is_preferred} for p, ps in rows]
+
+
+@router.delete("/{supplier_id}")
+def delete_or_deactivate_supplier(
+    supplier_id: int,
+    hard: bool = False,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_only),
+):
+    """Archive/deactivate when linked to purchase history; hard delete only when unused."""
+    s = _get(db, user, supplier_id)
+
+    purchase_count = db.scalar(
+        select(func.count()).select_from(Purchase).where(Purchase.supplier_id == s.id)
+    ) or 0
+    has_history = purchase_count > 0
+
+    if hard:
+        if has_history:
+            raise HTTPException(
+                409,
+                f"Supplier has {purchase_count} associated purchase order(s) and cannot be permanently deleted. Deactivate/archive it instead.",
+            )
+        db.execute(delete(ProductSupplier).where(ProductSupplier.supplier_id == s.id))
+        db.delete(s)
+        audit(db, user, "supplier.delete", "supplier", s.id, {"name": s.name})
+        db.commit()
+        return {"status": "deleted", "id": supplier_id}
+
+    s.is_active = False
+    audit(db, user, "supplier.deactivate", "supplier", s.id)
+    db.commit()
+    db.refresh(s)
+    return s

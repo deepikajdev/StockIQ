@@ -1,11 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import admin_only, current_user
-from ..models import Category, Inventory, Product, ProductSupplier, Supplier, User
+from ..models import (
+    Category,
+    Inventory,
+    Product,
+    ProductSupplier,
+    PurchaseItem,
+    SaleItem,
+    StockMovement,
+    Supplier,
+    User,
+)
 from ..schemas import (CategoryIn, CategoryOut, Page, ProductIn, ProductOut, ProductSupplierIn,
                        ProductSupplierOut, ProductUpdate)
 from ..services.audit import audit
@@ -59,6 +69,30 @@ def create_category(body: CategoryIn, db: Session = Depends(get_db), user: User 
     audit(db, user, "category.create", "category", c.id)
     db.commit()
     return c
+
+
+@router.delete("/categories/{category_id}")
+def delete_category(category_id: int, db: Session = Depends(get_db), user: User = Depends(admin_only)):
+    """Delete a category only if no products are associated with it."""
+    c = db.get(Category, category_id)
+    if not c or c.business_id != user.business_id:
+        raise HTTPException(404, "Category not found")
+
+    product_count = db.scalar(
+        select(func.count())
+        .select_from(Product)
+        .where(Product.category_id == category_id, Product.business_id == user.business_id)
+    ) or 0
+    if product_count > 0:
+        raise HTTPException(
+            409,
+            f"Cannot delete category: {product_count} product(s) are associated with it. Reassign or delete products first.",
+        )
+
+    db.delete(c)
+    audit(db, user, "category.delete", "category", c.id, {"name": c.name})
+    db.commit()
+    return {"status": "deleted", "id": category_id}
 
 
 # ---- products
@@ -122,13 +156,44 @@ def update_product(product_id: int, body: ProductUpdate, db: Session = Depends(g
     return _out(p, _stock(db, p.id))
 
 
-@router.delete("/products/{product_id}", response_model=ProductOut)
-def deactivate_product(product_id: int, db: Session = Depends(get_db), user: User = Depends(admin_only)):
-    """Soft delete: products with history are never removed."""
+@router.delete("/products/{product_id}")
+def deactivate_product(
+    product_id: int,
+    hard: bool = False,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_only),
+):
+    """Archive/deactivate when referenced by historical records; hard delete only when unused."""
     p = _get_product(db, user, product_id)
+
+    movement_count = db.scalar(
+        select(func.count()).select_from(StockMovement).where(StockMovement.product_id == p.id)
+    ) or 0
+    sale_count = db.scalar(
+        select(func.count()).select_from(SaleItem).where(SaleItem.product_id == p.id)
+    ) or 0
+    purchase_count = db.scalar(
+        select(func.count()).select_from(PurchaseItem).where(PurchaseItem.product_id == p.id)
+    ) or 0
+    has_history = (movement_count + sale_count + purchase_count) > 0
+
+    if hard:
+        if has_history:
+            raise HTTPException(
+                409,
+                "Product has historical movements, purchases, or sales and cannot be deleted. Deactivate/archive it instead.",
+            )
+        db.execute(delete(ProductSupplier).where(ProductSupplier.product_id == p.id))
+        db.execute(delete(Inventory).where(Inventory.product_id == p.id))
+        db.delete(p)
+        audit(db, user, "product.delete", "product", p.id, {"sku": p.sku})
+        db.commit()
+        return {"status": "deleted", "id": product_id}
+
     p.is_active = False
     audit(db, user, "product.deactivate", "product", p.id)
     db.commit()
+    db.refresh(p)
     return _out(p, _stock(db, p.id))
 
 
