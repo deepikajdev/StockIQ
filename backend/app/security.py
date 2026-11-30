@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import hashlib
 
 import bcrypt
 import jwt
@@ -19,15 +20,25 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
-def create_token(user_id: int) -> str:
+def password_version(password_hash: str) -> str:
+    """Short fingerprint of the stored hash; changing it invalidates old tokens."""
+    return hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:16]
+
+
+def create_token(user_id: int, password_hash: str) -> str:
     exp = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expire_minutes)
     return jwt.encode(
-        {"sub": str(user_id), "exp": exp}, settings.jwt_secret_value, algorithm=ALGO
+        {"sub": str(user_id), "exp": exp, "pwd": password_version(password_hash)},
+        settings.jwt_secret_value,
+        algorithm=ALGO,
     )
 
 
-def decode_token(token: str) -> int | None:
+def decode_token(token: str, password_hash: str | None = None) -> int | None:
     try:
-        return int(jwt.decode(token, settings.jwt_secret_value, algorithms=[ALGO])["sub"])
+        payload = jwt.decode(token, settings.jwt_secret_value, algorithms=[ALGO])
+        if password_hash is not None and payload.get("pwd") != password_version(password_hash):
+            return None
+        return int(payload["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None

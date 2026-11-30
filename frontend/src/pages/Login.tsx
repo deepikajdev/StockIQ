@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Package, Lock, Mail, Eye, EyeOff, AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+
+interface LoginLocationState {
+  from?: { pathname?: string };
+  notice?: string;
+}
 
 export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -12,30 +17,34 @@ export const Login: React.FC = () => {
 
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const state = location.state as LoginLocationState | null;
+  const notice = state?.notice;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setLoading(true);
+    if (loading) return;
 
+    setError(null);
+    const normalizedEmail = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setError('Enter your password.');
+      return;
+    }
+
+    setLoading(true);
     try {
-      await login(email, password);
-      navigate('/dashboard');
+      await login(normalizedEmail, password);
+      const intended = state?.from?.pathname;
+      navigate(intended && intended !== '/login' ? intended : '/dashboard', { replace: true });
     } catch (err: any) {
-      setError(err?.message || 'Invalid email or password');
+      setError(err?.message || 'Invalid email or password.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const fillDemo = (role: 'admin' | 'staff') => {
-    setError(null);
-    if (role === 'admin') {
-      setEmail('admin@stockiq.example.com');
-      setPassword('admin12345');
-    } else {
-      setEmail('staff@stockiq.example.com');
-      setPassword('staff12345');
     }
   };
 
@@ -129,6 +138,13 @@ export const Login: React.FC = () => {
                 </p>
               </div>
 
+              {notice && (
+                <div className="mb-5 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px] flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>{notice}</span>
+                </div>
+              )}
+
               {error && (
                 <div className="mb-5 p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[13px] flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -136,7 +152,7 @@ export const Login: React.FC = () => {
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
                 <div>
                   <label className="block text-[12px] font-medium text-on-surface mb-1">
                     Email address
@@ -147,8 +163,9 @@ export const Login: React.FC = () => {
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                      autoComplete="username"
                       required
-                      placeholder="admin@stockiq.example.com"
+                      placeholder="you@company.com"
                       className="w-full h-10 pl-9 pr-3 rounded-lg border border-outline-variant/40 bg-surface-container-lowest text-on-surface text-[13px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
                     />
                   </div>
@@ -166,6 +183,7 @@ export const Login: React.FC = () => {
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      autoComplete="current-password"
                       required
                       placeholder="••••••••"
                       className="w-full h-10 pl-9 pr-10 rounded-lg border border-outline-variant/40 bg-surface-container-lowest text-on-surface text-[13px] focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all"
@@ -173,6 +191,7 @@ export const Login: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -186,7 +205,10 @@ export const Login: React.FC = () => {
                   className="w-full h-10 rounded-lg bg-primary text-white font-body-medium text-[13px] font-semibold hover:bg-primary/95 transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 mt-2"
                 >
                   {loading ? (
-                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                      <span>Signing in…</span>
+                    </>
                   ) : (
                     <>
                       <span>Enter Cockpit</span>
@@ -195,31 +217,6 @@ export const Login: React.FC = () => {
                   )}
                 </button>
               </form>
-            </div>
-
-            {/* Quick Demo Credentials Card */}
-            <div className="mt-8 pt-4 border-t border-outline-variant/30">
-              <span className="font-overline text-[10px] text-on-surface-variant uppercase tracking-wider font-semibold block mb-2">
-                Demo Accounts Quick-Fill:
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => fillDemo('admin')}
-                  className="p-2.5 text-left rounded-lg border border-outline-variant/40 bg-surface-container-low hover:bg-surface-container text-on-surface text-[12px] transition-colors"
-                >
-                  <span className="font-semibold block text-[11px] text-primary">Store Owner (Admin)</span>
-                  <span className="text-on-surface-variant text-[10px] truncate block">admin@stockiq.example.com</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fillDemo('staff')}
-                  className="p-2.5 text-left rounded-lg border border-outline-variant/40 bg-surface-container-low hover:bg-surface-container text-on-surface text-[12px] transition-colors"
-                >
-                  <span className="font-semibold block text-[11px] text-secondary">Floor Staff (Staff)</span>
-                  <span className="text-on-surface-variant text-[10px] truncate block">staff@stockiq.example.com</span>
-                </button>
-              </div>
             </div>
           </div>
         </div>

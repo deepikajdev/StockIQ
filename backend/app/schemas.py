@@ -1,8 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Generic, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from .validation import validate_new_password
 
 T = TypeVar("T")
 Money = Decimal
@@ -37,6 +39,82 @@ class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+
+
+class StaffCreateIn(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=1, max_length=120)
+    password: str
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Full name is required")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        return validate_new_password(value)
+
+
+class StaffUpdateIn(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=120)
+    is_active: bool | None = None
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Full name is required")
+        return cleaned
+
+    @model_validator(mode="after")
+    def require_a_change(self) -> "StaffUpdateIn":
+        if self.full_name is None and self.is_active is None:
+            raise ValueError("At least one field must be provided")
+        return self
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str
+    confirm_password: str = Field(min_length=1)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password(cls, value: str) -> str:
+        return validate_new_password(value)
+
+    @model_validator(mode="after")
+    def confirmations_match(self) -> "PasswordChangeIn":
+        if self.new_password != self.confirm_password:
+            raise ValueError("New password confirmation does not match")
+        return self
+
+
+class StaffUserOut(ORM):
+    id: int
+    email: str
+    full_name: str
+    role: str
+    business_id: int
+    is_active: bool
+    created_at: datetime
+
+
+class MessageOut(BaseModel):
+    status: str = "ok"
 
 
 # ---- categories
@@ -443,3 +521,83 @@ class ForecastEvaluationOut(BaseModel):
     metrics: EvaluationMetricsOut
     data_limitations: list[str]
     per_product: list[EvaluationProductOut]
+
+
+# ---- dashboard (read-only aggregations of existing tables)
+class DashboardRangeOut(BaseModel):
+    date_from: date
+    date_to: date
+    days: int
+    timezone: str
+    generated_at: datetime
+
+
+class DashboardKpisOut(BaseModel):
+    total_products: int
+    total_inventory_value: Decimal
+    total_sales: Decimal
+    sales_count: int
+    low_stock_products: int
+    out_of_stock_products: int
+    pending_purchase_orders: int
+    pending_purchase_value: Decimal
+
+
+class DashboardSeriesPointOut(BaseModel):
+    date: date
+    sales_revenue: Decimal
+    sales_count: int
+    purchase_order_value: Decimal
+    purchase_order_count: int
+    draft_purchase_value: Decimal
+    draft_purchase_count: int
+    received_purchase_value: Decimal
+    received_purchase_count: int
+
+
+class DashboardCategorySliceOut(BaseModel):
+    category_id: int | None
+    category_name: str
+    product_count: int
+    stock_quantity: int
+    stock_value: Decimal
+
+
+class DashboardStatusSliceOut(BaseModel):
+    status: Literal["out_of_stock", "low_stock", "healthy"]
+    label: str
+    product_count: int
+    stock_value: Decimal
+
+
+class DashboardAlertOut(BaseModel):
+    id: str
+    type: Literal[
+        "stockout_risk", "reorder", "inventory_risk", "pending_purchase", "cancelled_sale"
+    ]
+    severity: Literal["high", "medium", "low", "info"]
+    title: str
+    detail: str
+    entity_id: int | None
+    date: date | None
+    value: Decimal | None
+
+
+class DashboardCashFlowOut(BaseModel):
+    sales_revenue: Decimal
+    received_purchase_value: Decimal
+    pending_purchase_value: Decimal
+    net_operational_flow: Decimal
+    source_note: str
+
+
+class DashboardSummaryOut(BaseModel):
+    range: DashboardRangeOut
+    kpis: DashboardKpisOut
+    sales_trend: list[DashboardSeriesPointOut]
+    purchase_trend: list[DashboardSeriesPointOut]
+    cash_flow: DashboardCashFlowOut
+    inventory_by_category: list[DashboardCategorySliceOut]
+    inventory_by_status: list[DashboardStatusSliceOut]
+    alerts: list[DashboardAlertOut]
+    alert_counts: dict[str, int]
