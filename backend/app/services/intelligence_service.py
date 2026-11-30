@@ -49,6 +49,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..config import settings
+from ..deps import default_warehouse
 
 # All tunables are environment-overridable (see app/config.py and .env.example).
 ANALYSIS_WINDOW_DAYS = settings.lookback_days
@@ -463,7 +464,8 @@ def _load_products(
                p.reorder_point, p.safety_stock, p.is_active,
                c.name AS category_name
         FROM products p
-        LEFT JOIN categories c ON c.id = p.category_id
+        LEFT JOIN categories c
+               ON c.id = p.category_id AND c.business_id = :bid
         WHERE p.business_id = :bid
     """
     params: dict[str, Any] = {"bid": business_id}
@@ -489,6 +491,7 @@ def _load_sale_series(
         SELECT si.product_id, DATE(s.sold_at) AS sale_date, SUM(si.quantity) AS qty
         FROM sale_items si
         JOIN sales s ON s.id = si.sale_id
+        JOIN products p ON p.id = si.product_id AND p.business_id = :bid
         WHERE s.business_id = :bid
           AND s.status = 'completed'
           AND s.sold_at >= :start_ts
@@ -523,11 +526,14 @@ def _load_first_activity(
         WITH activity AS (
             SELECT si.product_id AS product_id, DATE(s.sold_at) AS activity_date
             FROM sale_items si
-            JOIN sales s ON s.id = si.sale_id
-            WHERE s.business_id = :bid AND s.status = 'completed'
+            JOIN sales s ON s.id = si.sale_id AND s.business_id = :bid
+            JOIN products p ON p.id = si.product_id AND p.business_id = :bid
+            WHERE s.status = 'completed'
             UNION ALL
             SELECT sm.product_id AS product_id, DATE(sm.created_at) AS activity_date
             FROM stock_movements sm
+            JOIN products p ON p.id = sm.product_id AND p.business_id = :bid
+            JOIN warehouses w ON w.id = sm.warehouse_id AND w.business_id = :bid
             WHERE sm.business_id = :bid
         )
         SELECT product_id, MIN(activity_date) AS first_date
@@ -545,19 +551,24 @@ def _load_first_activity(
 def _load_stock(
     db: Session, business_id: int, product_id: int | None = None
 ) -> dict[int, int]:
-    """On-hand units in the business's default warehouse.
+    """On-hand units in the same warehouse used by the dashboard KPIs.
 
-    This matches the scope used by `GET /inventory` and every stock mutation,
-    so analytics cannot disagree with the operational screens.
+    The warehouse is resolved once via `default_warehouse`: the lowest-id
+    default warehouse for the business. Multiple default rows are therefore
+    never summed together, and a missing default is reported instead of being
+    silently treated as zero stock.
     """
+    warehouse = default_warehouse(db, business_id)
     sql = """
         SELECT i.product_id, COALESCE(SUM(i.quantity), 0) AS qty
         FROM inventory i
         JOIN products p ON p.id = i.product_id
         JOIN warehouses w ON w.id = i.warehouse_id
-        WHERE p.business_id = :bid AND w.business_id = :bid AND w.is_default IS TRUE
+        WHERE p.business_id = :bid
+          AND w.business_id = :bid
+          AND i.warehouse_id = :wid
     """
-    params: dict[str, Any] = {"bid": business_id}
+    params: dict[str, Any] = {"bid": business_id, "wid": warehouse.id}
     if product_id is not None:
         sql += " AND i.product_id = :pid"
         params["pid"] = product_id
@@ -573,10 +584,9 @@ def _load_suppliers(
         SELECT ps.product_id, ps.supplier_id, s.name AS supplier_name,
                ps.lead_time_days, ps.min_order_qty, ps.unit_cost, ps.is_preferred
         FROM product_suppliers ps
-        JOIN suppliers s ON s.id = ps.supplier_id
-        JOIN products p  ON p.id = ps.product_id
-        WHERE p.business_id = :bid
-          AND s.is_active IS TRUE
+        JOIN suppliers s ON s.id = ps.supplier_id AND s.business_id = :bid
+        JOIN products p  ON p.id = ps.product_id AND p.business_id = :bid
+        WHERE s.is_active IS TRUE
     """
     params: dict[str, Any] = {"bid": business_id}
     if product_id is not None:
